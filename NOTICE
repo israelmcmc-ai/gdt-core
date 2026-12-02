@@ -22,7 +22,7 @@ Analysis performed with GDT and published needs to use the following citation:
       url = {https://github.com/USRA-STI/gdt-core}
 }
 
-The iterative Bayesian Blocks implementation originated in bc-tools.
+This distribution includes algorithms adapted from bc-tools (https://gitlab.com/burstcube/bc-tools).
 
 MIT License
 
