@@ -7,8 +7,8 @@ your mission package, then pass a :class:`~gdt.core.data_primitives.TimeBins`
 with counts, bin edges in seconds relative to an epoch, and live exposure per
 bin. Preserve dead time and gaps when forming the light curve.
 
-For a worked example using triggered Fermi/GBM detectors and the published
-catalog durations of GRB 160408A, download the
+For an example using the three Fermi/GBM detectors selected in the burst catalog
+to measure T50 and T90 for GRB 160408A, download the
 :download:`Bayesian Blocks notebook <../examples/BayesianBlocksLightcurve_example.ipynb>`.
 
 .. code-block:: python
