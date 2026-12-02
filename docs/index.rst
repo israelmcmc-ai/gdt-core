@@ -110,6 +110,7 @@ Reduction and Analysis
    
    core/background/background
    core/binning/binning   
+   core/signal_identification
    core/simulate/simulate
    core/spectra/spectra
    
