@@ -91,12 +91,33 @@ def _change_points(counts, exposure, penalty):
 
 
 def bayesian_blocks(lc, p0=0.05, gamma=None, ncp_prior=None):
-    """Segment a GDT TimeBins light curve using binned Poisson fitness.
+    """Find change points in a binned count light curve using Poisson fitness.
 
-    Returns integer edge indices including zero and the exclusive end index.
-    Dead intervals and gaps delimit independent segments. The penalty is
-    determined by ncp_prior, gamma, or the false-alarm probability p0, in
-    that order. Zero-count bins with positive exposure participate normally.
+    Gaps in time and intervals of zero exposure delimit independent segments.
+    A live bin with zero counts participates in the fit. The change-point
+    penalty uses the first supplied value in the order ``ncp_prior``,
+    ``gamma``, ``p0``.
+
+    Args:
+        lc (:class:`~gdt.core.data_primitives.TimeBins`): Observed counts,
+            ordered time bins and live exposures in seconds. Each array has
+            one element per input bin.
+        p0 (float, optional): False-alarm probability in (0, 1] for the
+            Scargle prior. Default is 0.05.
+        gamma (float, optional): Prior parameter in (0, 1]. Sets the penalty
+            to ``-log(gamma)``. Default is None.
+        ncp_prior (float, optional): Finite penalty per change point.
+            Default is None.
+
+    Returns:
+        :class:`numpy.ndarray`: Integer edge indices of shape
+        ``(num_blocks + 1,)``, from zero through ``lc.size``. Consecutive
+        indices ``i, j`` select the original bins ``i:j``.
+
+    Raises:
+        TypeError: The input is not a GDT light curve.
+        ValueError: The light curve is empty, contains invalid bins, counts or
+            exposures, or the selected prior is invalid.
     """
     _validate(lc)
     if ncp_prior is not None:

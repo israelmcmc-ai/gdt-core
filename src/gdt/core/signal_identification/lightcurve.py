@@ -61,10 +61,21 @@ def _signal_blocks(lc, block_rates, edges):
 
 
 class BayesianBlocksLightcurve:
-    """Identify a transient in a GDT TimeBins light curve (relative seconds).
+    """Identify a transient and fit its background using iterative Bayesian Blocks.
 
-    Accessing the results fits the light curve with default settings. Call
-    compute_bayesian_blocks explicitly for different priors or initial bounds.
+    Reading a fit result runs :meth:`compute_bayesian_blocks` once with the
+    defaults. Call that method explicitly to change the fit settings.
+
+    Args:
+        lc (:class:`~gdt.core.data_primitives.TimeBins`): Observed counts
+            in ordered, disjoint time bins. Bin edges are seconds relative
+            to an epoch and exposure is live seconds per bin. A bin with
+            zero exposure must have zero counts.
+
+    Raises:
+        TypeError: The input is not a GDT light curve.
+        ValueError: The light curve is empty, has nonfinite values, invalid
+            edges, negative counts or exposures, or counts during dead time.
     """
 
     def __init__(self, lc):
@@ -75,24 +86,25 @@ class BayesianBlocksLightcurve:
 
     @property
     def lightcurve(self):
-        """Input counts, exposure and bin edges."""
+        """(:class:`~gdt.core.data_primitives.TimeBins`): Original binned count light curve."""
         return self._lc
 
     @property
     def block_indices(self):
-        """Indices of block edges, including the exclusive final index."""
+        """(:class:`numpy.ndarray`): Integer input-bin indices of shape
+        ``(num_blocks + 1,)``, including zero and the exclusive end index."""
         self._compute_bayesian_blocks()
         return self._lc_bb_index.copy()
 
     @property
     def converged(self):
-        """Whether the background exclusion interval stabilized or repeated."""
+        """(bool): Whether the off-source bin selection stabilized or repeated."""
         self._compute_bayesian_blocks()
         return self._converged
 
     @property
     def iterations(self):
-        """Number of background fits in the most recent segmentation."""
+        """(int): Number of background fits in the most recent segmentation."""
         self._compute_bayesian_blocks()
         return self._iterations
 
@@ -103,16 +115,40 @@ class BayesianBlocksLightcurve:
 
     def compute_bayesian_blocks(self, p0=0.05, buffer_blocks=5,
                                 signal_range=None, max_iter=100):
-        """Fit background and segment counts using its expectation as exposure.
+        """Fit the background, choose block edges and identify a signal interval.
 
-        The signal identification API finds peaks in observed block rates.
-        The temporal compatibility API uses background-subtracted block rates.
-        The polynomial order rises from zero to two. Exclude peaks and up to
-        buffer_blocks times their boundary block widths on each side of the
-        signal. An optional TimeRange or (start, stop) pair supplies an initial
-        exclusion in relative seconds. Repeated exclusions terminate iteration.
-        A capped fit is available with converged=False. A light curve without
-        an interior peak raises RuntimeError.
+        The polynomial fit advances from constant to quadratic when the
+        background supports it. Its expected counts supply the exposure for
+        choosing block edges. The signal-identification estimator uses peaks
+        in observed counts per live second. Its temporal compatibility
+        subclass uses background-subtracted rates.
+
+        Args:
+            p0 (float, optional): False-alarm probability in (0, 1] passed
+                to :func:`~gdt.core.signal_identification.bayesian_blocks`.
+                Default is 0.05.
+            buffer_blocks (float, optional): Nonnegative multiplier on the
+                width of each outer signal block. It sets how much extra
+                time to exclude from the next background fit. Default is 5.
+            signal_range (:class:`~gdt.core.data_primitives.TimeRange` or tuple, optional):
+                Initial exclusion as increasing start and stop times in
+                seconds relative to the input epoch. By default the first fit
+                uses all live bins.
+            max_iter (int, optional): Maximum number of background fits.
+                Default is 100.
+
+        Returns:
+            None: Results are available through :attr:`signal_range`,
+            :attr:`bb_lightcurve`, and the other fit properties.
+
+        Raises:
+            ValueError: A fit parameter or an exclusion endpoint is invalid.
+            RuntimeError: A positive background model cannot be fitted, or
+                no interior peak is bracketed by background in a live segment.
+
+        Warns:
+            RuntimeWarning: The iteration limit was reached. The last fit
+                remains available and :attr:`converged` is False.
         """
         lc = self.lightcurve
         if not isinstance(max_iter, (int, np.integer)) or max_iter < 1:
@@ -181,7 +217,20 @@ class BayesianBlocksLightcurve:
             self.compute_bayesian_blocks()
 
     def plot(self, ax=None, rebin_dt=None, subtract_bkg=False):
-        """Plot counts per second, fitted blocks and the inferred signal interval."""
+        """Plot the observed light curve, fitted blocks and signal boundaries.
+
+        Args:
+            ax (:class:`matplotlib.axes.Axes`, optional): Axes to draw on.
+                By default a new figure and axes are created.
+            rebin_dt (float, optional): Positive display bin width in seconds
+                for the observed counts. By default the original binning is used.
+            subtract_bkg (bool, optional): If True, subtract the fitted
+                background from the observed and block rates. Default is False.
+
+        Returns:
+            :class:`matplotlib.axes.Axes`: Axes containing the light curve
+            in counts per second.
+        """
         import matplotlib.pyplot as plt
 
         if ax is None:
@@ -221,46 +270,76 @@ class BayesianBlocksLightcurve:
 
     @property
     def bb_lightcurve(self):
-        """Counts in fitted blocks with their physical exposure."""
+        """(:class:`~gdt.core.data_primitives.TimeBins`): Observed counts and
+        live exposure in seconds summed within each fitted block."""
         self._compute_bayesian_blocks()
         return self._lc_bayes
 
     @property
     def bkg_counts(self):
-        """Expected background counts in the original bins."""
+        """(:class:`numpy.ndarray`): Expected background counts, shape
+        ``(num_input_bins,)``."""
         self._compute_bayesian_blocks()
         return self._lc_bkg_counts
 
     @property
     def bkg_model(self):
-        """Fitted GDT Polynomial background rate model."""
+        """(:class:`~gdt.core.background.binned.Polynomial`): Final polynomial
+        model of the background rate in counts per second."""
         self._compute_bayesian_blocks()
         return self._bkg_model
 
     @property
     def bkg_times(self):
-        """Contiguous TimeRanges actually used in the background fit."""
+        """(list of :class:`~gdt.core.data_primitives.TimeRange`): Contiguous
+        off-source intervals used for the final fit, in relative seconds."""
         self._compute_bayesian_blocks()
         return [TimeRange(*bounds) for bounds in self._bkg_times]
 
     @property
     def signal_range(self):
-        """Start and stop edges of the detected interval, in relative seconds."""
+        """(:class:`~gdt.core.data_primitives.TimeRange`): Start and stop edges
+        of the detected signal, in seconds relative to the input epoch."""
         self._compute_bayesian_blocks()
         return TimeRange(*self._signal_range)
 
     def signal_times(self, reference):
-        """Return the two signal boundaries as Astropy Time relative to a scalar epoch."""
+        """Convert the signal interval to absolute times.
+
+        Args:
+            reference (:class:`astropy.time.Time`): Scalar epoch corresponding
+                to time zero in the input light curve.
+
+        Returns:
+            :class:`astropy.time.Time`: Start and stop times, shape ``(2,)``,
+            in the time scale of ``reference``.
+
+        Raises:
+            TypeError: The reference is not a scalar Astropy time.
+        """
         if not isinstance(reference, Time) or not reference.isscalar:
             raise TypeError("reference must be a scalar astropy.time.Time")
         return reference + TimeDelta(self.signal_range.as_tuple(), format="sec")
 
     def duration(self, quantile):
-        """Symmetric quantile duration in seconds, sampled at observed bin ends.
+        """Measure the central fraction of the cumulative net counts in the signal.
 
-        Preserves the GDT upper-edge convention: T100 runs from the end of
-        the first signal bin to the end of the last. A downward fluctuation
-        in cumulative net counts uses the first upward crossing of a level.
+        Crossings are interpolated within live bins. For a downward
+        fluctuation, the first upward crossing of each level is used.
+        T100 spans the end of the first signal bin to the end of the last.
+
+        Args:
+            quantile (float or array-like): Central fraction(s) in [0, 1].
+                For example, 0.9 measures the time from 5% to 95% of net counts.
+
+        Returns:
+            float or :class:`numpy.ndarray`: Duration in seconds, with the
+            same shape as ``quantile``. A scalar input returns a float.
+
+        Raises:
+            ValueError: A quantile is outside [0, 1] or nonfinite.
+            RuntimeError: The signal could not be fitted or has no positive
+                net counts.
         """
         self._compute_bayesian_blocks()
         quantile = np.asarray(quantile, dtype=float)
@@ -293,11 +372,33 @@ class BayesianBlocksLightcurve:
         return durations.reshape(quantile.shape) if quantile.ndim else durations.item()
 
     def duration_error(self, quantile, containment=.68, nsamples=100, *, rng=None):
-        """Estimate lower and upper duration errors (seconds) by Poisson refits.
+        """Estimate signed duration errors by simulating and refitting light curves.
 
-        rng accepts a seed or numpy.random.Generator. Bounds are median-relative
-        sample quantiles with the half-sum of the two endpoint bin widths added
-        as binning uncertainty. A failed simulated detection raises RuntimeError.
+        Each Poisson draw uses the fitted block rates within the signal and
+        the fitted background elsewhere. The central sample limits are
+        measured relative to the sample median. Half the sum of the two
+        endpoint bin widths is added to each side as binning uncertainty.
+
+        Args:
+            quantile (float or array-like): Central count fraction(s) in
+                [0, 1], as in :meth:`duration`.
+            containment (float or array-like, optional): Central coverage
+                fraction(s) in (0, 1]. Default is 0.68.
+            nsamples (int, optional): Positive number of Poisson realizations.
+                Default is 100.
+            rng (int or :class:`numpy.random.Generator`, optional): Seed
+                or generator for the simulations. By default a new generator
+                is created.
+
+        Returns:
+            :class:`numpy.ndarray`: Signed lower and upper errors in seconds,
+            of shape ``(2,) + shape(containment) + shape(quantile)``.
+
+        Raises:
+            ValueError: A fraction is invalid or the sample count is not a
+                positive integer.
+            RuntimeError: The observation or a simulated light curve has no
+                identifiable signal or no positive net counts.
         """
         self._compute_bayesian_blocks()
         if not isinstance(nsamples, (int, np.integer)) or nsamples < 1:
