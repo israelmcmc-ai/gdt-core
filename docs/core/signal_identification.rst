@@ -24,9 +24,12 @@ to measure T50 and T90 for GRB 160408A, download the
 
 The algorithm fits a GDT polynomial background to the off-source bins and
 uses its expected counts as effective exposure in the binned Poisson fitness
-of Scargle et al. (2013). It identifies peaks in the background-subtracted
-block rates, buffers the signal interval, and repeats the background fit,
-increasing its order from zero to two when supported by the data. Gaps and
+of Scargle et al. (2013). This time transformation accounts for the varying
+background when choosing change points. For peak detection, each resulting
+block is assigned its total observed counts divided by its original live
+exposure in seconds. Strict local maxima and their prominence bases on those
+rates delimit the signal. The algorithm buffers that interval and repeats the
+background fit, increasing its order from zero to two when supported by the data. Gaps and
 dead bins create boundaries. The algorithm needs an interior peak in a live
 segment. An event at an observation boundary may require a longer observation.
 
@@ -43,9 +46,17 @@ the endpoint binning error. A failed simulated detection raises an exception.
 For absolute times, pass the scalar Astropy trigger epoch to
 ``fit.signal_times(trigger_time)``. This preserves the epoch's time scale.
 
-The public algorithm is now in ``gdt.core.signal_identification``. The
-previous imports from ``gdt.core.temporal`` and ``gdt.misc.bayesian_blocks``
-continue to resolve to the same implementations.
+As in GDT, the signal stops at the upper edge of the last selected bin.
+The original bc-tools implementation reported the upper edge of the following
+bin. A legacy bc-tools signal endpoint can therefore differ by one input bin.
+
+The ``gdt.core.signal_identification`` import follows bc-tools when selecting
+peaks in observed rates. The existing ``gdt.core.temporal.BayesianBlocksLightcurve``
+import preserves GDT's historical choice of background-subtracted rates for
+peak identification. Both APIs compute change points using the same effective
+exposure for a given fitted background. Their selected intervals, and therefore
+later background fits, may differ. The ``gdt.misc.bayesian_blocks`` import
+continues to expose the same low-level segmentation function.
 
 .. automodule:: gdt.core.signal_identification
    :members:

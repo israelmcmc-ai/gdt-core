@@ -61,6 +61,38 @@ def test_fit_gap_and_zero_exposure():
     np.testing.assert_allclose((fit.signal_times(reference) - reference).sec, [34, 39])
 
 
+def test_background_exposure_for_change_points_and_live_rates_for_peaks():
+    # A rising background with unequal bin livetimes and two injected excesses.
+    t = np.arange(60)
+    exposure = np.where(t % 2 == 0, 0.5, 1.0)
+    background_rate = 10 + 4 * t
+    rate = background_rate.copy()
+    rate[20:24] += 60
+    rate[30:37] += 30
+    lc = lightcurve(rate * exposure, exposure)
+    fit = BayesianBlocksLightcurve(lc)
+    fit.compute_bayesian_blocks()
+
+    # Dividing out the smooth background in the Poisson fitness resolves
+    # both excesses without adding change points along the baseline ramp.
+    np.testing.assert_allclose(fit.bkg_counts, background_rate * exposure)
+    np.testing.assert_array_equal(fit.block_indices, [0, 20, 24, 30, 37, 60])
+    assert not np.array_equal(fit.block_indices, bayesian_blocks(lc))
+
+    # Of those two blocks, only the first is a physical count-rate maximum:
+    # the later block averages 172 counts/s and its right neighbor 202.
+    expected_rates = np.add.reduceat(lc.counts, fit.block_indices[:-1]) / fit.bb_lightcurve.exposure
+    np.testing.assert_allclose(fit.bb_lightcurve.rates, expected_rates)
+    np.testing.assert_allclose(expected_rates[-2:], [172., 202.])
+    assert fit.signal_range.as_tuple() == (20., 24.)
+
+    from gdt.core.temporal import BayesianBlocksLightcurve as TemporalLightcurve
+    temporal = TemporalLightcurve(lc)
+    temporal.compute_bayesian_blocks()
+    np.testing.assert_array_equal(temporal.block_indices, fit.block_indices)
+    assert temporal.signal_range.as_tuple() == (20., 37.)
+
+
 def test_duration_seed_and_convergence():
     counts = np.full(60, 60)
     counts[25:35] += 160
@@ -86,7 +118,7 @@ def test_no_bracketed_detection(counts):
 def test_compatibility_imports():
     from gdt.core.temporal import BayesianBlocksLightcurve as previous_fit
     from gdt.misc.bayesian_blocks import bayesian_blocks as previous_blocks
-    assert previous_fit is BayesianBlocksLightcurve
+    assert issubclass(previous_fit, BayesianBlocksLightcurve)
     assert previous_blocks is bayesian_blocks
 
 

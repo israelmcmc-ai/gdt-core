@@ -3,7 +3,7 @@ import warnings
 
 import numpy as np
 from astropy.time import Time, TimeDelta
-from scipy.signal import find_peaks, peak_prominences
+from scipy.signal import argrelmax, peak_prominences
 
 from gdt.core.background.binned import Polynomial
 from gdt.core.binning.binned import rebin_by_time
@@ -38,13 +38,20 @@ def _background(lc, mask, order):
     raise RuntimeError("Could not fit a positive background to the live bins")
 
 
-def _signal_blocks(lc, net_rates, edges):
+def _net_block_rates(blocks, expected, starts):
+    """Observed minus background counts per physical live second in each block."""
+    background = np.add.reduceat(expected, starts)
+    return np.divide(blocks.counts - background, blocks.exposure,
+                     out=np.zeros_like(background), where=blocks.exposure > 0)
+
+
+def _signal_blocks(lc, block_rates, edges):
     # A prominence needs background on both sides within the same live segment.
     candidates = []
     cuts = np.searchsorted(edges, _segments(lc))
     for start, stop in zip(cuts[:-1], cuts[1:]):
-        rates = net_rates[start:stop]
-        peaks, _ = find_peaks(rates)
+        rates = block_rates[start:stop]
+        peaks = argrelmax(rates)[0]
         if peaks.size:
             _, left, right = peak_prominences(rates, peaks)
             candidates.append((start + min(left) + 1, start + max(right) - 1))
@@ -89,10 +96,17 @@ class BayesianBlocksLightcurve:
         self._compute_bayesian_blocks()
         return self._iterations
 
+    @staticmethod
+    def _peak_rates(blocks, expected, starts):
+        """bc-tools selects peaks in observed counts per physical live second."""
+        return blocks.rates
+
     def compute_bayesian_blocks(self, p0=0.05, buffer_blocks=5,
                                 signal_range=None, max_iter=100):
         """Fit background and segment counts using its expectation as exposure.
 
+        The signal identification API finds peaks in observed block rates.
+        The temporal compatibility API uses background-subtracted block rates.
         The polynomial order rises from zero to two. Exclude peaks and up to
         buffer_blocks times their boundary block widths on each side of the
         signal. An optional TimeRange or (start, stop) pair supplies an initial
@@ -125,8 +139,7 @@ class BayesianBlocksLightcurve:
             counts = np.add.reduceat(lc.counts, starts)
             exposure = np.add.reduceat(lc.exposure.astype(float), starts)
             blocks = TimeBins(counts, lc.lo_edges[starts], lc.hi_edges[edges[1:] - 1], exposure)
-            excess = counts - np.add.reduceat(expected, starts)
-            rates = np.divide(excess, exposure, out=np.zeros_like(excess), where=exposure > 0)
+            rates = self._peak_rates(blocks, expected, starts)
             first, last = _signal_blocks(lc, rates, edges)
             start, stop = blocks.lo_edges[first], blocks.hi_edges[last]
             left_pad = min(buffer_blocks * blocks.widths[first], (start - lc.lo_edges[0]) / 2)
@@ -184,15 +197,12 @@ class BayesianBlocksLightcurve:
                     yerr=view.rate_uncertainty, fmt='none', color='.7', label='Raw data')
 
         blocks = self.bb_lightcurve
-        expected = np.add.reduceat(fitted, self.block_indices[:-1])
-        live = blocks.exposure > 0
-        excess_rate = np.divide(blocks.counts - expected, blocks.exposure,
-                                out=np.zeros_like(expected), where=live)
-        block_model = np.repeat(excess_rate, np.diff(self.block_indices))
+        block_rates = blocks.rates
+        if subtract_bkg:
+            block_rates = _net_block_rates(blocks, fitted, self.block_indices[:-1])
+        block_model = np.repeat(block_rates, np.diff(self.block_indices))
         background_rate = np.divide(fitted, lc.exposure, out=np.zeros_like(fitted),
                                     where=lc.exposure > 0)
-        if not subtract_bkg:
-            block_model += background_rate
         cuts = _segments(lc)
         for start, stop in zip(cuts[:-1], cuts[1:]):
             if lc.exposure[start] > 0:
