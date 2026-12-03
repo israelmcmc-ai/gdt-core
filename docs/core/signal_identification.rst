@@ -11,9 +11,16 @@ and the energy range with your mission package, then supply a
 :class:`~gdt.core.data_primitives.TimeBins` with observed counts, bin edges in
 seconds relative to an epoch, and live seconds per bin.
 
-For a comparison with :class:`~gdt.core.temporal.duration.Duration` and the
-published GRB 160408A durations using three Fermi/GBM detectors, download the
-:download:`Bayesian Blocks notebook <../examples/BayesianBlocksLightcurve_example.ipynb>`.
+The tutorial compares this method with :class:`~gdt.core.temporal.duration.Duration`
+and the published GRB 160408A durations using three Fermi/GBM detectors.
+
+.. toctree::
+   :maxdepth: 1
+
+   ../examples/BayesianBlocksLightcurve_example
+
+:download:`Download the Jupyter notebook <../examples/BayesianBlocksLightcurve_example.ipynb>`
+to run the analysis.
 
 Finding a signal
 ================
