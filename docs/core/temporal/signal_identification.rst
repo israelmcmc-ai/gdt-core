@@ -1,10 +1,10 @@
 .. _signal_identification:
 
-**********************************************************************
-Signal identification (:mod:`~gdt.core.signal_identification`)
-**********************************************************************
+***********************************************************************
+Signal identification (:mod:`~gdt.core.temporal.signal_identification`)
+***********************************************************************
 
-Use :class:`~gdt.core.signal_identification.BayesianBlocksLightcurve` to fit
+Use :class:`~gdt.core.temporal.signal_identification.BayesianBlocksLightcurve` to fit
 a background, identify a transient, and estimate its count duration in a
 binned light curve. Include off-source data on both sides. Select detectors
 and the energy range with your mission package, then supply a
@@ -17,9 +17,9 @@ and the published GRB 160408A durations using three Fermi/GBM detectors.
 .. toctree::
    :maxdepth: 1
 
-   ../examples/BayesianBlocksLightcurve_example
+   ../../examples/BayesianBlocksLightcurve_example
 
-:download:`Download the Jupyter notebook <../examples/BayesianBlocksLightcurve_example.ipynb>`
+:download:`Download the Jupyter notebook <../../examples/BayesianBlocksLightcurve_example.ipynb>`
 to run the analysis.
 
 
@@ -44,5 +44,5 @@ the endpoint binning error.
 Reference/API
 =============
 
-.. automodapi:: gdt.core.signal_identification
+.. automodapi:: gdt.core.temporal.signal_identification
    :no-inheritance-diagram:
