@@ -156,6 +156,20 @@ response matrix:
     >>> count_spectrum.rates
     array([852.91654884, 425.86251321,  92.80740883,   1.58433796])
 
+Use the same photon-bin integration method to compare a |ResponseMatrix| with
+its enclosing |Rsp|. For example, a flat spectrum of 0.1 ph cm⁻² s⁻¹ keV⁻¹
+and a diagonal matrix with 1 cm² in each bin give 1 and 2 counts/s for bin
+widths of 10 and 20 keV. A three-second live exposure gives 3 and 6 counts.
+
+    >>> import numpy as np
+    >>> simple = ResponseMatrix(np.eye(2), [10, 20], [20, 40], [10, 20], [20, 40])
+    >>> flat = [0.1, 0.0, 100.0]
+    >>> simple.fold_spectrum(pl, flat, method='integral').round(6).tolist()
+    [1.0, 2.0]
+    >>> observed = Rsp.from_data(simple).fold_spectrum(pl, flat, method='integral', exposure=3.0)
+    >>> observed.counts.round(6).tolist()
+    [3.0, 6.0]
+
 
 Other functions include rebinning energy channel axis and resampling the 
 the input photon axis of the response.  You can rebin the energy channel axis 
@@ -439,6 +453,101 @@ interpolation when weighting, too.
            [ 0.58216815,  4.91484268, 14.89007006,  4.39984777],
            [ 0.88444777,  7.99361656, 18.02482166,  4.38865223]])
 
+
+.. _response-allsky:
+
+Far-field response catalogs
+===========================
+
+:class:`~gdt.core.response.InstrumentResponse` reads a HEALPix catalog in the
+HDF5 format produced by bc-tools and gdt-response-creator. Open the file in a
+context manager. Each detector has its own incident-energy and recorded-channel
+axes. Selecting a direction reads at most four pixel matrices from disk.
+Use :meth:`~gdt.core.response.InstrumentResponse.ebounds` to obtain the GDT
+:class:`~gdt.core.data_primitives.Ebounds` for a detector directly from the
+catalog metadata.
+
+.. code-block:: python
+
+    import astropy.units as u
+    import numpy as np
+    from astropy.coordinates import SkyCoord
+    from gdt.core.coords import SpacecraftFrame
+    from gdt.core.response import InstrumentResponse
+    from gdt.core.spectra.functions import PowerLaw
+
+    direction = SkyCoord(az=25 * u.deg, el=60 * u.deg, frame=SpacecraftFrame())
+    model = PowerLaw()
+    params = [0.01, -2., 100.]  # differential normalization, index, pivot in keV
+    with InstrumentResponse.open("irf.h5") as irf:
+        detector = irf.detectors[0]
+        drm = irf.get_drm(detector, coords=direction)
+        area = irf.effective_area(detector, 100 * u.keV, coords=direction)
+        table = irf.fold_spectrum(model, params)
+
+        # Sum all measured channels of this detector into one localization group.
+        num_channels = irf.ebounds(detector).num_intervals
+        groups = {detector: np.ones((1, num_channels), dtype=bool)}
+        flux = model.integrate(params, (50., 300.)) * u.ph / (u.cm**2 * u.s)
+        grouped = irf.fold_spectrum(model, params, channel_masks=groups,
+                                    template_name="power law", amplitude=flux)
+
+    channel_rates = table.get_rates(direction)[detector]  # one rate per channel
+    total_rate = grouped.get_rates(direction)[detector][0]  # counts/s
+
+    # A creator single-direction HDF5 file contains histpy detector groups.
+    single = InstrumentResponse.read_drm("drm.h5", detector)
+
+``table`` holds one rate per native pixel and measured channel for each detector.
+The rows of each detector's ``channel_masks`` select disjoint groups to sum,
+so a single all-true row gives the total detector rate used in a bc-tools
+localization table. Here ``amplitude`` records the integrated 50–300 keV flux
+of the model that produced those rates. A fitted scale of 1 corresponds to
+that flux. Folding already accounts for the normalization in ``params``.
+Detector live exposures enter when predicting counts with
+:meth:`~gdt.core.localization.LocalLocTable.expected_counts`.
+
+``get_drm`` and ``read_drm`` return the standard GDT
+:class:`~gdt.core.data_primitives.ResponseMatrix` in cm². Supply ``pix=`` for
+a native pixel or ``coords=..., interp=False`` for the containing pixel. For
+the historical effective-area convention, ``irf.effective_area`` interpolates
+area linearly in log energy between photon-bin centers. Supply ``channel=``
+to use a single measured channel.
+
+Given ordered per-direction histpy files,
+:meth:`~gdt.core.response.InstrumentResponse.from_drm_files` writes a complete
+HDF5 grid. The file list follows the specified pixel order. File attributes ``nside`` and ``scheme``
+identify the HEALPix layout. Older files can use the boolean ``nested`` flag
+or omit ordering for RING. Each root detector dataset has shape
+``(pixel, photon bin, measured channel)`` and attributes
+``photon_energy_binning`` and ``energy_channels_binning`` in keV. Single-pixel
+histpy files retain any simulated weight variances. The legacy all-sky catalog
+and GDT ResponseMatrix store effective areas only.
+
+Photon-bin integration
+----------------------
+
+``ResponseMatrix.fold_spectrum``, ``Rsp.fold_spectrum`` and
+``InstrumentResponse.fold_spectrum`` share the same numerical folding path.
+``method='centroid'`` multiplies the spectrum at the geometric photon-bin
+center by the bin width. This is the default for existing GDT single-response
+calls. ``method='integral'`` integrates the photon flux across each bin using
+the model's ``integrate()`` method. GDT's power law, Band, Comptonized and
+Gaussian line models provide analytic bin integrals. A model instance and its
+bound ``eval`` or ``fit_eval`` method use the same integral. A plain callable
+uses trapezoidal integration on a logarithmic grid. Bin integration is the
+default for all-sky tables and matches the bin-integrated interpretation of
+the archived catalogs.
+
+A ``Mono`` spectrum describes a delta line with an exact bin integral.
+Both folding methods place the full flux in the incident bin containing
+the line energy (lower edge included, upper edge excluded). For a sum of
+a line and a continuum, the chosen folding method still applies to the
+continuum. See :doc:`spectra/functions` for a line-plus-continuum example.
+
+Both methods multiply per-bin photon flux by the detector matrix. The choice
+matters for broad incident bins and steep spectra. For localization with the
+folded table, see :doc:`localization`.
 
 Reference/API
 =============

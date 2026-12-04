@@ -29,6 +29,7 @@
 import numpy as np
 from scipy.interpolate import interp1d
 from scipy.integrate import trapezoid
+from ._folding import photon_flux, fold_matrix
 from .bins import Bins
 from .intervals import Ebounds
 
@@ -187,36 +188,34 @@ class ResponseMatrix():
         effarea = 10.0**effarea_interpolator(energy)
         return effarea
 
-    def fold_spectrum(self, function, params, channel_mask=None):
-        """Fold a photon spectrum through a DRM to get a count spectrum
-        
-        Args: 
-            function (<function>): 
-                A photon spectrum function.  The function must accept a list of 
-                function parameters as its first argument and an array of photon 
-                energies as its second argument.  The function must return the 
-                evaluation of the photon model in units of ph/s-cm^2-keV.
-            params (list of float): A list of parameter values to be passed to
-                                   the photon spectrum function
-            channel_mask (np.array, optional): 
-                A boolean mask where True indicates the channel is to be used 
-                for folding and False indicates the channel is to not be used 
-                for folding.  If omitted, all channels are used.
-        
-        Returns:        
-            (np.array)
+    def fold_spectrum(self, function, params, channel_mask=None, *, method='centroid'):
+        """Fold a photon spectrum through the matrix to get measured-channel rates.
+
+        Args:
+            function (:class:`~gdt.core.spectra.functions.Function` or callable):
+                GDT model or function of ``(params, energy_keV)`` returning the
+                photon density in ph cm⁻² s⁻¹ keV⁻¹.
+            params (sequence of float): A GDT model accepts either the full
+                parameter vector or the free parameters. For bound methods, pass
+                all parameters to ``eval`` and only free parameters to ``fit_eval``.
+            channel_mask (array-like, optional): Boolean mask of length
+                :attr:`num_chans`. True retains the channel. Defaults to all.
+            method (str, optional): ``'centroid'`` (default) evaluates the spectrum
+                at each geometric photon-bin center and multiplies by its width.
+                ``'integral'`` integrates the spectrum over each photon bin. Both
+                integrate :class:`~gdt.core.spectra.functions.Mono` lines exactly.
+
+        Returns:
+            (np.ndarray): Expected count rates in counts/s, one per selected
+            measured channel in its original order. To apply a live exposure,
+            use :meth:`~gdt.core.response.Rsp.fold_spectrum`.
         """
         drm = self._matrix
         if channel_mask is not None:
             drm = drm[:, channel_mask]
 
-        # evaluate photon model
-        photon_model = function(params, self.photon_bin_centroids)
-
-        # fold photon model through DRM
-        counts = np.dot(drm.T, photon_model * self.photon_bin_widths)
-
-        return counts
+        weights = photon_flux(function, params, self._emin, self._emax, method)
+        return fold_matrix(drm, weights)
 
     def photon_effective_area(self):
         """Returns the effective area as a function of incident photon energy
