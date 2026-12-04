@@ -125,7 +125,7 @@ class BayesianBlocksLightcurve:
 
         Args:
             p0 (float, optional): False-alarm probability in (0, 1] passed
-                to :func:`~gdt.core.signal_identification.bayesian_blocks`.
+                to :func:`~gdt.core.temporal.signal_identification.bayesian_blocks`.
                 Default is 0.05.
             buffer_blocks (float, optional): Nonnegative multiplier on the
                 width of each outer signal block. It sets how much extra

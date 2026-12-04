@@ -5,7 +5,7 @@ import pytest
 from astropy.time import Time
 
 from gdt.core.data_primitives import TimeBins, TimeRange
-from gdt.core.signal_identification import BayesianBlocksLightcurve, bayesian_blocks
+from gdt.core.temporal.signal_identification import BayesianBlocksLightcurve, bayesian_blocks
 
 
 def lightcurve(counts, exposure=None):
@@ -117,7 +117,9 @@ def test_no_bracketed_detection(counts):
 
 def test_compatibility_imports():
     from gdt.core.temporal import BayesianBlocksLightcurve as previous_fit
+    from gdt.core.temporal.bayesian_lc import BayesianBlocksLightcurve as previous_module_fit
     from gdt.misc.bayesian_blocks import bayesian_blocks as previous_blocks
+    assert previous_fit is previous_module_fit
     assert issubclass(previous_fit, BayesianBlocksLightcurve)
     assert previous_blocks is bayesian_blocks
 

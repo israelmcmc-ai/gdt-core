@@ -1,10 +1,10 @@
 .. _signal_identification:
 
-**********************************************************************
-Signal identification (:mod:`~gdt.core.signal_identification`)
-**********************************************************************
+***********************************************************************
+Signal identification (:mod:`~gdt.core.temporal.signal_identification`)
+***********************************************************************
 
-Use :class:`~gdt.core.signal_identification.BayesianBlocksLightcurve` to fit
+Use :class:`~gdt.core.temporal.signal_identification.BayesianBlocksLightcurve` to fit
 a background, identify a transient, and estimate its count duration in a
 binned light curve. Include off-source data on both sides. Select detectors
 and the energy range with your mission package, then supply a
@@ -17,21 +17,21 @@ and the published GRB 160408A durations using three Fermi/GBM detectors.
 .. toctree::
    :maxdepth: 1
 
-   ../examples/BayesianBlocksLightcurve_example
+   ../../examples/BayesianBlocksLightcurve_example
 
-:download:`Download the Jupyter notebook <../examples/BayesianBlocksLightcurve_example.ipynb>`
+:download:`Download the Jupyter notebook <../../examples/BayesianBlocksLightcurve_example.ipynb>`
 to run the analysis.
 
 Finding a signal
 ================
 
 This example uses sixty one-second bins with a ten-second increase in
-counts. The low-level :func:`~gdt.core.signal_identification.bayesian_blocks`
+counts. The low-level :func:`~gdt.core.temporal.signal_identification.bayesian_blocks`
 returns edge indices for slicing the original bins.
 
     >>> import numpy as np
     >>> from gdt.core.data_primitives import TimeBins
-    >>> from gdt.core.signal_identification import BayesianBlocksLightcurve, bayesian_blocks
+    >>> from gdt.core.temporal.signal_identification import BayesianBlocksLightcurve, bayesian_blocks
     >>> edges = np.arange(61.)
     >>> counts = np.full(60, 60)
     >>> counts[25:35] += 160
@@ -100,7 +100,7 @@ As in GDT, the signal stops at the upper edge of the last selected bin.
 The original bc-tools implementation reported the upper edge of the following
 bin. A legacy bc-tools signal endpoint can therefore differ by one input bin.
 
-The ``gdt.core.signal_identification`` import follows bc-tools when selecting
+The ``gdt.core.temporal.signal_identification`` import follows bc-tools when selecting
 peaks in observed rates. The existing ``gdt.core.temporal.BayesianBlocksLightcurve``
 import preserves GDT's historical choice of background-subtracted rates for
 peak identification. Both APIs compute change points using the same effective
@@ -111,5 +111,5 @@ continues to expose the same low-level segmentation function.
 Reference/API
 =============
 
-.. automodapi:: gdt.core.signal_identification
+.. automodapi:: gdt.core.temporal.signal_identification
    :no-inheritance-diagram:
