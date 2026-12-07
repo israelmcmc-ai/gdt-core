@@ -108,20 +108,16 @@ class BayesianBlocksLightcurve:
         self._compute_bayesian_blocks()
         return self._iterations
 
-    @staticmethod
-    def _peak_rates(blocks, expected, starts):
-        """bc-tools selects peaks in observed counts per physical live second."""
-        return blocks.rates
-
     def compute_bayesian_blocks(self, p0=0.05, buffer_blocks=5,
                                 signal_range=None, max_iter=100):
         """Fit the background, choose block edges and identify a signal interval.
 
         The polynomial fit advances from constant to quadratic when the
         background supports it. Its expected counts supply the exposure for
-        choosing block edges. The signal-identification estimator uses peaks
-        in observed counts per live second. Its temporal compatibility
-        subclass uses background-subtracted rates.
+        choosing block edges. Within each block, the estimator subtracts
+        the predicted background counts from the observed counts and divides
+        by the summed live exposure in seconds. Peaks in these net block
+        rates determine the signal interval.
 
         Args:
             p0 (float, optional): False-alarm probability in (0, 1] passed
@@ -175,8 +171,8 @@ class BayesianBlocksLightcurve:
             counts = np.add.reduceat(lc.counts, starts)
             exposure = np.add.reduceat(lc.exposure.astype(float), starts)
             blocks = TimeBins(counts, lc.lo_edges[starts], lc.hi_edges[edges[1:] - 1], exposure)
-            rates = self._peak_rates(blocks, expected, starts)
-            first, last = _signal_blocks(lc, rates, edges)
+            net_rates = _net_block_rates(blocks, expected, starts)
+            first, last = _signal_blocks(lc, net_rates, edges)
             start, stop = blocks.lo_edges[first], blocks.hi_edges[last]
             left_pad = min(buffer_blocks * blocks.widths[first], (start - lc.lo_edges[0]) / 2)
             right_pad = min(buffer_blocks * blocks.widths[last], (lc.hi_edges[-1] - stop) / 2)

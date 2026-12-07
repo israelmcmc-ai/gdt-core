@@ -26,10 +26,11 @@ to run the analysis.
 The algorithm fits a GDT polynomial background to the off-source bins and
 uses its expected counts as effective exposure in the binned Poisson fitness
 of Scargle et al. (2013). This time transformation accounts for the varying
-background when choosing change points. For peak detection, each resulting
-block is assigned its total observed counts divided by its original live
-exposure in seconds. Strict local maxima and their prominence bases on those
-rates delimit the signal. The algorithm buffers that interval and repeats the
+background when choosing change points. To find peaks, subtract the expected
+background counts from the observed counts in each block and divide by its
+live exposure in seconds.
+Strict local maxima and their prominence bases in these net rates delimit
+the signal. The algorithm buffers that interval and repeats the
 background fit, increasing its order from zero to two when supported by the
 data. Gaps and dead bins delimit independent segments for change-point and peak
 identification. If several live segments contain peaks, the reported signal
